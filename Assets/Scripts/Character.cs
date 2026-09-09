@@ -21,7 +21,6 @@ public class Character : MonoBehaviour
 
     public void Move(Vector2 input)
     {
-        // Store the current movement input
         moveInput = input;
     }
 
@@ -29,14 +28,13 @@ public class Character : MonoBehaviour
     {
         Debug.Log(name + " jumped!");
 
-        // Your jump code goes here.
     }
 
     public void Attack()
     {
         Debug.Log(name + " attacked!");
 
-        // Your attack code goes here.
+
     }
     public void StopMoving()
     {

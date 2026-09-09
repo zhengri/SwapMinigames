@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class PointPickup : MonoBehaviour
 {
-    [SerializeField] private int pointValue = 1;
+    [SerializeField] private int pointValue = 0;
 
     private void OnTriggerEnter(Collider other)
     {

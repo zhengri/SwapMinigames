@@ -67,7 +67,7 @@ public class PlayerControlManager : MonoBehaviour
 
             Debug.Log("Player 2 joined.");
 
-            // Start the random swapping once both players exist
+            //start the random swapping once both players exist
             if (!swapTimerStarted)
             {
                 swapTimerStarted = true;
@@ -80,7 +80,7 @@ public class PlayerControlManager : MonoBehaviour
     {
         while (true)
         {
-            // Pick a random amount of time before the next swap
+            //pick a random amount of time before the next swap
             float randomWaitTime = Random.Range(
                 minTimeBetweenSwaps,
                 maxTimeBetweenSwaps
@@ -90,10 +90,10 @@ public class PlayerControlManager : MonoBehaviour
                 "Next swap in " + randomWaitTime + " seconds."
             );
 
-            // Wait before swapping
+            //wait before swapping
             yield return new WaitForSeconds(randomWaitTime);
 
-            // Swap players
+            //swap players
             SwapCharacters();
 
             Debug.Log(
@@ -102,10 +102,10 @@ public class PlayerControlManager : MonoBehaviour
                 " seconds."
             );
 
-            // Stay swapped for Y seconds
+            //stay swapped for Y seconds
             yield return new WaitForSeconds(swapDuration);
 
-            // Swap back
+            //swap back
             SwapCharacters();
 
             Debug.Log("Players swapped back.");
