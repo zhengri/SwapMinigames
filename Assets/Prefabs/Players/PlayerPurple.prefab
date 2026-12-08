@@ -15,7 +15,7 @@ GameObject:
   - component: {fileID: 2186898136252954908}
   - component: {fileID: -6510840825324565062}
   m_Layer: 0
-  m_Name: PlayerRed
+  m_Name: PlayerPurple
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -69,7 +69,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: a4d275566d0998646a42dea62832dfa8, type: 2}
+  - {fileID: 2100000, guid: db50f29ccdd34406a446ca843e878a1e, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -105,7 +105,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6cea4979392472b4882418ab389d3c96, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Character
-  moveSpeed: 5
+  normalMoveSpeed: 11.5
 --- !u!54 &2186898136252954908
 Rigidbody:
   m_ObjectHideFlags: 0
