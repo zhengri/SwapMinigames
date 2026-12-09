@@ -15,6 +15,19 @@ public class PointPickupSpawner : MonoBehaviour
 
     public void Populate(PointCollectionRound round, Bounds arena, PointPickup swapPrefab, params Vector3[] reservedPositions)
     {
+        Populate(arena, swapPrefab, (prefab, position) =>
+        {
+            PointPickup pickup = Instantiate(prefab, position, Quaternion.identity, transform);
+            pickup.SetRound(round);
+        }, reservedPositions);
+    }
+
+    public PointPickup GetPrefab(int kind, PointPickup swapPrefab) =>
+        kind == 2 ? swapPrefab : kind == 1 ? negativePrefab : positivePrefab;
+
+    public void Populate(Bounds arena, PointPickup swapPrefab,
+        System.Action<PointPickup, Vector3> spawn, params Vector3[] reservedPositions)
+    {
         int regularCount = positiveCount + negativeCount;
         int count = regularCount + swapCount + edgeSwapCount;
         if (count == 0)
@@ -80,8 +93,7 @@ public class PointPickupSpawner : MonoBehaviour
                 regularIndex++;
             }
 
-            PointPickup pickup = Instantiate(prefab, position, Quaternion.identity, transform);
-            pickup.SetRound(round);
+            spawn(prefab, position);
         }
     }
 

@@ -7,6 +7,11 @@ public class PointCollectionRound : LocalMinigameRound
     [SerializeField] private PointPickup swapPickupPrefab;
     [SerializeField, Min(1f)] private float swapRespawnDelay = 8f;
 
+#if UNITY_STANDALONE_WIN
+    public void ConfigureOnline(OnlineMinigameRound round) =>
+        round.ConfigurePickups(pickupSpawner, swapPickupPrefab, swapRespawnDelay);
+#endif
+
     protected override void PrepareArena(Bounds bounds)
     {
         Vector3[] spawnPositions = new Vector3[Controls.Characters.Count];

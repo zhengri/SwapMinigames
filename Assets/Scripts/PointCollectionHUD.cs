@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class PointCollectionHUD : MonoBehaviour
 {
@@ -21,6 +22,71 @@ public class PointCollectionHUD : MonoBehaviour
 
     private readonly TMP_Text[] scores = new TMP_Text[GameManager.MaxPlayers];
     private readonly RectTransform[] markers = new RectTransform[GameManager.MaxPlayers];
+    private Button onlineContinueButton;
+
+    public void ShowOnlineResults(IReadOnlyList<Character> characters, IReadOnlyList<int> roundPoints,
+        IReadOnlyList<int> matchPoints, bool matchFinished, System.Action continueMatch,
+        System.Action leave, bool returnToLobby)
+    {
+        HideRoundPanels();
+        int[] order = new int[characters.Count];
+        for (int i = 0; i < order.Length; i++)
+            order[i] = i;
+        System.Array.Sort(order, (left, right) =>
+        {
+            int comparison = matchPoints[right].CompareTo(matchPoints[left]);
+            return comparison != 0 ? comparison : left.CompareTo(right);
+        });
+
+        resultsTitle.text = !matchFinished ? GetRoundTitle(characters, roundPoints)
+            : matchPoints[order[0]] == matchPoints[order[1]] ? "Match ends in a tie"
+            : $"{characters[order[0]].name} wins the match!";
+
+        var summary = new StringBuilder(matchFinished ? "Final standings" : "Match standings");
+        foreach (int slot in order)
+        {
+            summary.AppendLine();
+            summary.Append($"{characters[slot].name}   {matchPoints[slot]} total");
+            if (!matchFinished)
+                summary.Append($"   +{roundPoints[slot]} this round   |   Score {characters[slot].Points:0.#}");
+        }
+        if (continueMatch == null)
+            summary.Append("\nWaiting for the host");
+        resultsScore.text = summary.ToString().TrimEnd();
+
+        onlineContinueButton = continueLabel.GetComponentInParent<Button>(true);
+        onlineContinueButton.gameObject.SetActive(continueMatch != null);
+        if (continueMatch != null)
+        {
+            continueLabel.text = matchFinished ? "Play Again" : "Next Minigame";
+            onlineContinueButton.onClick = new Button.ButtonClickedEvent();
+            onlineContinueButton.onClick.AddListener(() => continueMatch());
+        }
+
+        var leaveButton = returnToLobbyButton.GetComponent<Button>();
+        returnToLobbyButton.SetActive(true);
+        leaveButton.GetComponentInChildren<TMP_Text>(true).text = returnToLobby ? "Return to Lobby" : "Leave Game";
+        leaveButton.onClick = new Button.ButtonClickedEvent();
+        leaveButton.onClick.AddListener(() => leave());
+        if (continueMatch == null)
+        {
+            var rect = (RectTransform)leaveButton.transform;
+            rect.anchoredPosition = new Vector2(0f, rect.anchoredPosition.y);
+        }
+        resultsPanel.SetActive(true);
+    }
+
+    public void SetOnlineContinueAvailable(bool available)
+    {
+        onlineContinueButton.interactable = available;
+    }
+
+    public void HideRoundPanels()
+    {
+        hudRoot.gameObject.SetActive(false);
+        lobbyPanel.SetActive(false);
+        resultsPanel.SetActive(false);
+    }
 
     public void SetRoundReady(int playerCount)
     {

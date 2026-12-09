@@ -14,26 +14,45 @@ public class JoinManager : MonoBehaviour
     private PlayerInputManager inputManager;
     private bool starting;
     private int lastJoinFrame = -1;
+    private bool useOnlineLobby;
 
     private void Awake()
     {
         inputManager = GetComponent<PlayerInputManager>();
+#if UNITY_STANDALONE_WIN
+        useOnlineLobby = true;
+        inputManager.enabled = false;
+#endif
     }
 
     private void OnEnable()
     {
+        if (useOnlineLobby)
+            return;
         inputManager.onPlayerJoined += OnPlayerJoined;
         inputManager.onPlayerLeft += OnPlayerLeft;
     }
 
     private void OnDisable()
     {
+        if (useOnlineLobby)
+            return;
         inputManager.onPlayerJoined -= OnPlayerJoined;
         inputManager.onPlayerLeft -= OnPlayerLeft;
     }
 
     private void Start()
     {
+#if UNITY_STANDALONE_WIN
+        if (useOnlineLobby)
+        {
+            var panel = (RectTransform)player1Status.transform.parent;
+            var lobby = Mirror.NetworkManager.singleton.GetComponent<SteamLobbyController>();
+            panel.gameObject.AddComponent<SteamLobbyView>().Initialize(lobby, player1Status.font);
+            enabled = false;
+            return;
+        }
+#endif
         // Catch a join notification even if the manager was enabled first.
         foreach (PlayerInput player in PlayerInput.all)
             OnPlayerJoined(player);

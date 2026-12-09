@@ -26,9 +26,23 @@ public abstract class LocalMinigameRound : MonoBehaviour
     private string swapMessage;
     private float swapMessageUntil;
     private bool loading;
+    private bool onlineRound;
 
     protected void Start()
     {
+#if UNITY_STANDALONE_WIN
+        if (Mirror.NetworkClient.active)
+        {
+            onlineRound = true;
+            Bounds onlineBounds = CreateArenaCamera(16f / 9f);
+            BuildArenaWalls(onlineBounds);
+            var online = gameObject.AddComponent<OnlineMinigameRound>();
+            if (this is PointCollectionRound pointCollection)
+                pointCollection.ConfigureOnline(online);
+            online.Initialize(onlineBounds, arenaCamera, hud, countdownDuration, RoundDuration);
+            return;
+        }
+#endif
         Controls = GetComponent<PlayerControlManager>();
         Bounds bounds = CreateArenaCamera();
         BuildArenaWalls(bounds);
@@ -46,6 +60,9 @@ public abstract class LocalMinigameRound : MonoBehaviour
 
     protected void Update()
     {
+        if (onlineRound)
+            return;
+
         if (phase == Phase.WaitingForPlayers)
         {
             if (Keyboard.current?.enterKey.wasPressedThisFrame == true)
@@ -99,7 +116,7 @@ public abstract class LocalMinigameRound : MonoBehaviour
         swapMessageUntil = Time.time + 2f;
     }
 
-    private Bounds CreateArenaCamera()
+    private Bounds CreateArenaCamera(float? fixedAspect = null)
     {
         Bounds bounds = arena.bounds;
         GameObject cameraObject = new GameObject("Shared Arena Camera");
@@ -113,7 +130,7 @@ public abstract class LocalMinigameRound : MonoBehaviour
         Vector3 floorCenter = new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
         arenaCamera.transform.position = floorCenter - arenaCamera.transform.forward * 110f;
         arenaCamera.orthographicSize = bounds.extents.z * arenaCamera.transform.up.z;
-        arenaAspect = (float)Mathf.Max(Screen.width, 1) / Mathf.Max(Screen.height, 1);
+        arenaAspect = fixedAspect ?? (float)Mathf.Max(Screen.width, 1) / Mathf.Max(Screen.height, 1);
 
         // Match the floor width to the visible width at its top surface.
         float visibleWidth = 2f * arenaCamera.orthographicSize * arenaAspect;
@@ -166,7 +183,7 @@ public abstract class LocalMinigameRound : MonoBehaviour
         if (viewportSize.x != Screen.width || viewportSize.y != Screen.height)
             FitViewport();
 
-        if (phase != Phase.WaitingForPlayers && !loading)
+        if (!onlineRound && phase != Phase.WaitingForPlayers && !loading)
             UpdateHud();
     }
 

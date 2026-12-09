@@ -24,13 +24,15 @@ public class DodgeballRound : LocalMinigameRound
 
     private sealed class Ball
     {
+        public readonly int Id;
         public readonly Transform Body;
         public readonly HashSet<Character> HitCharacters = new HashSet<Character>();
 
         public bool CanSwap;
 
-        public Ball(Transform body, bool canSwap)
+        public Ball(int id, Transform body, bool canSwap)
         {
+            Id = id;
             Body = body;
             CanSwap = canSwap;
         }
@@ -47,8 +49,33 @@ public class DodgeballRound : LocalMinigameRound
     private float nextLaunchAt;
     private float nextSwapBallAt;
     private float previousElapsed;
+    private int nextBallId;
+    private readonly Dictionary<int, GameObject> ballReplicas = new();
+    private readonly List<int> removedReplicas = new();
 
-    protected override void PrepareArena(Bounds bounds)
+    public struct BallState
+    {
+        public int Id;
+        public Vector3 Position;
+        public bool CanSwap;
+    }
+
+    protected override void PrepareArena(Bounds bounds) => PrepareDodgeball(bounds, Controls.Characters);
+
+    public void PrepareDodgeball(Bounds bounds, IReadOnlyList<Character> characters)
+    {
+        BuildLines(bounds);
+        laneOrder = new int[laneCount];
+        for (int index = 0; index < laneOrder.Length; index++)
+            laneOrder[index] = index;
+        nextLane = laneOrder.Length;
+
+        characterColliders = new Collider[characters.Count];
+        for (int index = 0; index < characterColliders.Length; index++)
+            characterColliders[index] = characters[index].GetComponent<Collider>();
+    }
+
+    public void BuildLines(Bounds bounds)
     {
         arena = bounds;
         float inset = Mathf.Min(lineInset, bounds.extents.z * 0.5f);
@@ -57,15 +84,6 @@ public class DodgeballRound : LocalMinigameRound
         AddLine("Launch Line", bounds, launchZ, launchLineMaterial);
         AddLine("Receiving Line", bounds, scoringZ, scoringLineMaterial);
 
-        laneOrder = new int[laneCount];
-        for (int index = 0; index < laneOrder.Length; index++)
-            laneOrder[index] = index;
-
-        nextLane = laneOrder.Length;
-
-        characterColliders = new Collider[Controls.Characters.Count];
-        for (int index = 0; index < characterColliders.Length; index++)
-            characterColliders[index] = Controls.Characters[index].GetComponent<Collider>();
     }
 
     private void AddLine(string lineName, Bounds bounds, float z, Material material)
@@ -89,7 +107,9 @@ public class DodgeballRound : LocalMinigameRound
         return visual;
     }
 
-    protected override void StartRound()
+    protected override void StartRound() => LaunchFirstBall();
+
+    public void LaunchFirstBall()
     {
         previousElapsed = 0f;
         nextLaunchAt = launchInterval;
@@ -97,7 +117,17 @@ public class DodgeballRound : LocalMinigameRound
         LaunchBall(false);
     }
 
-    protected override void TickRound(float elapsed)
+    protected override void TickRound(float elapsed) =>
+        TickProjectiles(elapsed, Controls.Characters, ApplyLocalSwapHit);
+
+    private void ApplyLocalSwapHit(Character character)
+    {
+        decimal points = GetSwapBallValue(Controls.IsSwapped);
+        character.AddPoints(points);
+        SwapPlayers($"{character.name} {points:+0;-0}  |  Swapped!");
+    }
+
+    public void TickProjectiles(float elapsed, IReadOnlyList<Character> characters, System.Action<Character> swapHit)
     {
         float travel = (elapsed - previousElapsed) * ballSpeed;
         previousElapsed = elapsed;
@@ -111,7 +141,7 @@ public class DodgeballRound : LocalMinigameRound
 
             for (int player = 0; player < characterColliders.Length; player++)
             {
-                Character character = Controls.Characters[player];
+                Character character = characters[player];
                 if (ball.HitCharacters.Contains(character))
                     continue;
 
@@ -137,7 +167,7 @@ public class DodgeballRound : LocalMinigameRound
             bool crossedLine = toZ <= scoringZ;
             if (crossedLine)
             {
-                foreach (Character character in Controls.Characters)
+                foreach (Character character in characters)
                 {
                     if (!ball.HitCharacters.Contains(character))
                         character.AddPoints(DodgePoints);
@@ -158,9 +188,7 @@ public class DodgeballRound : LocalMinigameRound
         // Resolve the frame's hits before moving any of the characters.
         foreach (Character character in swapHits)
         {
-            decimal points = CurrentSwapBallValue;
-            character.AddPoints(points);
-            SwapPlayers($"{character.name} {points:+0;-0}  |  Swapped!");
+            swapHit(character);
         }
 
         swapHits.Clear();
@@ -192,18 +220,61 @@ public class DodgeballRound : LocalMinigameRound
         int lane = laneOrder[nextLane++];
         float x = arena.min.x + (lane + Random.Range(0.15f, 0.85f)) * arena.size.x / laneOrder.Length;
         Vector3 position = new Vector3(x, arena.max.y + Mathf.Max(1f, ballRadius), launchZ);
-        GameObject visual = Instantiate(isSwapBall ? swapBallPrefab : ballPrefab, position, Quaternion.identity, transform);
-        visual.transform.localScale = Vector3.one * (ballRadius * 2f);
-        balls.Add(new Ball(visual.transform, isSwapBall));
+        GameObject visual = CreateBallVisual(position, isSwapBall);
+        balls.Add(new Ball(nextBallId++, visual.transform, isSwapBall));
     }
 
-    private decimal CurrentSwapBallValue => Controls.IsSwapped ? -SwapHitPoints : SwapHitPoints;
-
-    protected override string GetStatusMessage()
+    private GameObject CreateBallVisual(Vector3 position, bool isSwapBall)
     {
-        string ballValue = $"White ball {CurrentSwapBallValue:+0;-0}";
-        return SwapNotice == null
+        GameObject visual = Instantiate(isSwapBall ? swapBallPrefab : ballPrefab, position, Quaternion.identity, transform);
+        visual.transform.localScale = Vector3.one * (ballRadius * 2f);
+        return visual;
+    }
+
+    public BallState[] CaptureBalls()
+    {
+        var states = new BallState[balls.Count];
+        for (int i = 0; i < balls.Count; i++)
+        {
+            Ball ball = balls[i];
+            states[i] = new BallState { Id = ball.Id, Position = ball.Body.position, CanSwap = ball.CanSwap };
+        }
+        return states;
+    }
+
+    public void ApplyBallStates(BallState[] states)
+    {
+        removedReplicas.Clear();
+        removedReplicas.AddRange(ballReplicas.Keys);
+        foreach (BallState state in states)
+        {
+            removedReplicas.Remove(state.Id);
+            if (!ballReplicas.TryGetValue(state.Id, out GameObject visual))
+            {
+                visual = CreateBallVisual(state.Position, state.CanSwap);
+                ballReplicas.Add(state.Id, visual);
+            }
+            visual.transform.position = state.Position;
+            if (!state.CanSwap)
+                visual.GetComponentInChildren<Renderer>().sharedMaterial =
+                    ballPrefab.GetComponentInChildren<Renderer>().sharedMaterial;
+        }
+        foreach (int id in removedReplicas)
+        {
+            Destroy(ballReplicas[id]);
+            ballReplicas.Remove(id);
+        }
+    }
+
+    public static decimal GetSwapBallValue(bool swapped) => swapped ? -SwapHitPoints : SwapHitPoints;
+
+    protected override string GetStatusMessage() => FormatStatus(Controls.IsSwapped, SwapNotice);
+
+    public static string FormatStatus(bool swapped, string notice)
+    {
+        string ballValue = $"White ball {GetSwapBallValue(swapped):+0;-0}";
+        return notice == null
             ? $"Dodge {DodgePoints:+0.0;-0.0}  |  Hit {HitPoints:+0.0;-0.0}  |  {ballValue}"
-            : $"{SwapNotice}  |  Next {ballValue}";
+            : $"{notice}  |  Next {ballValue}";
     }
 }

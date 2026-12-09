@@ -24,12 +24,29 @@ public class PlayerControlManager : MonoBehaviour
 
     public Character GetTarget(int index) => players[index].ControlledCharacter;
 
+    public Vector3 GetSpawnPosition(int index)
+    {
+        Vector3 position = (index % 2 == 0 ? player1SpawnPoint : player2SpawnPoint).position;
+        if (index >= 2)
+            position.z += 8f;
+        return position;
+    }
+
+    public Character SpawnCharacter(int index, Bounds bounds)
+    {
+        Character[] prefabs = { player1Prefab, player2Prefab, player3Prefab, player4Prefab };
+        Transform spawn = index % 2 == 0 ? player1SpawnPoint : player2SpawnPoint;
+        Character character = Instantiate(prefabs[index], GetSpawnPosition(index), spawn.rotation, transform);
+        character.name = CharacterNames[index];
+        character.SetArenaBounds(bounds);
+        return character;
+    }
+
     public bool Initialize(GameManager session, Bounds bounds)
     {
         if (session == null || !session.CanStart)
             return false;
 
-        Character[] prefabs = { player1Prefab, player2Prefab, player3Prefab, player4Prefab };
         foreach (var input in session.Players)
         {
             if (input == null || !input.TryGetComponent(out PlayerController controller))
@@ -44,17 +61,7 @@ public class PlayerControlManager : MonoBehaviour
 
         for (int index = 0; index < players.Count; index++)
         {
-            bool evenSlot = index % 2 == 0;
-            Transform spawn = evenSlot ? player1SpawnPoint : player2SpawnPoint;
-            Character prefab = prefabs[index];
-            Vector3 position = spawn.position;
-            if (index >= 2)
-                position.z += 8f;
-
-            Character character = Instantiate(prefab, position, spawn.rotation, transform);
-            character.name = CharacterNames[index];
-            character.SetArenaBounds(bounds);
-
+            Character character = SpawnCharacter(index, bounds);
             characters.Add(character);
             players[index].SetCharacter(character);
         }
@@ -72,13 +79,7 @@ public class PlayerControlManager : MonoBehaviour
     public void SwapCharacters()
     {
         int count = characters.Count;
-
-        // Reverse the same position exchanges when restoring the original assignments.
-        for (int step = 1; step < count; step++)
-        {
-            int index = IsSwapped ? count - step : step;
-            characters[0].SwapPositionWith(characters[index]);
-        }
+        ExchangeCharacterPositions(characters, IsSwapped);
 
         IsSwapped = !IsSwapped;
         for (int index = 0; index < count; index++)
@@ -86,6 +87,16 @@ public class PlayerControlManager : MonoBehaviour
             int target = IsSwapped ? (index + 1) % count : index;
             players[index].SetCharacter(characters[target]);
             players[index].ApplyMovement();
+        }
+    }
+
+    public static void ExchangeCharacterPositions(IReadOnlyList<Character> characters, bool restoring)
+    {
+        // Reverse the same position exchanges when restoring the original assignments.
+        for (int step = 1; step < characters.Count; step++)
+        {
+            int index = restoring ? characters.Count - step : step;
+            characters[0].SwapPositionWith(characters[index]);
         }
     }
 

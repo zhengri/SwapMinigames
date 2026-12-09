@@ -108,18 +108,21 @@ public class GameManager : MonoBehaviour
         // A tie shares a place and skips the occupied places below it.
         for (int index = 0; index < characters.Count; index++)
         {
-            int points = characters.Count;
-            for (int other = 0; other < characters.Count; other++)
-            {
-                if (characters[other].Points > characters[index].Points)
-                    points--;
-            }
-
+            int points = GetPlacementPoints(characters, index);
             roundPoints[index] = points;
             matchPoints[index] += points;
         }
 
         roundRecorded = true;
+    }
+
+    public static int GetPlacementPoints(IReadOnlyList<Character> characters, int index)
+    {
+        int points = characters.Count;
+        foreach (Character other in characters)
+            if (other.Points > characters[index].Points)
+                points--;
+        return points;
     }
 
     public void EndMatch()
