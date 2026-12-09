@@ -70,23 +70,20 @@ public class DodgeballRound : LocalMinigameRound
 
     private void AddLine(string lineName, Bounds bounds, float z, Material material)
     {
-        GameObject line = CreateVisual(PrimitiveType.Quad, lineName, material);
+        GameObject line = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        line.name = lineName;
+        line.transform.SetParent(transform);
+        line.GetComponent<MeshRenderer>().sharedMaterial = material;
+        // Collision is scored using the ball's path. The line needs only a renderer.
+        if (line.TryGetComponent(out Collider collider))
+        {
+            collider.enabled = false;
+            Destroy(collider);
+        }
         line.transform.SetPositionAndRotation(
             new Vector3(bounds.center.x, bounds.max.y + 0.025f, z),
             Quaternion.Euler(90f, 0f, 0f));
         line.transform.localScale = new Vector3(bounds.size.x, LineDepth, 1f);
-    }
-
-    private GameObject CreateVisual(PrimitiveType primitiveType, string objectName, Material material)
-    {
-        GameObject visual = GameObject.CreatePrimitive(primitiveType);
-        visual.name = objectName;
-        visual.transform.SetParent(transform);
-        Collider collider = visual.GetComponent<Collider>();
-        collider.enabled = false;
-        Destroy(collider);
-        visual.GetComponent<MeshRenderer>().sharedMaterial = material;
-        return visual;
     }
 
     protected override void StartRound()
