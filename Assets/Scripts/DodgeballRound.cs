@@ -22,18 +22,35 @@ public class DodgeballRound : LocalMinigameRound
     private const decimal DodgePoints = 0.1m;
     private const decimal HitPoints = -0.1m;
 
+    private readonly struct BallVisual
+    {
+        public readonly Transform Body;
+        public readonly Renderer Renderer;
+        public readonly Material SpawnMaterial;
+        public readonly bool FromSwapPrefab;
+
+        public BallVisual(GameObject instance, bool fromSwapPrefab)
+        {
+            Body = instance.transform;
+            Renderer = instance.GetComponentInChildren<Renderer>(true);
+            SpawnMaterial = Renderer.sharedMaterial;
+            FromSwapPrefab = fromSwapPrefab;
+        }
+    }
+
     private sealed class Ball
     {
         public readonly int Id;
-        public readonly Transform Body;
+        public readonly BallVisual Visual;
+        public Transform Body => Visual.Body;
         public readonly HashSet<Character> HitCharacters = new HashSet<Character>();
 
         public bool CanSwap;
 
-        public Ball(int id, Transform body, bool canSwap)
+        public Ball(int id, BallVisual visual, bool canSwap)
         {
             Id = id;
-            Body = body;
+            Visual = visual;
             CanSwap = canSwap;
         }
     }
@@ -50,7 +67,10 @@ public class DodgeballRound : LocalMinigameRound
     private float nextSwapBallAt;
     private float previousElapsed;
     private int nextBallId;
-    private readonly Dictionary<int, GameObject> ballReplicas = new();
+    private readonly Stack<BallVisual> regularBallPool = new();
+    private readonly Stack<BallVisual> swapBallPool = new();
+    private Material regularBallMaterial;
+    private readonly Dictionary<int, BallVisual> ballReplicas = new();
     private readonly List<int> removedReplicas = new();
 
     public struct BallState
@@ -154,8 +174,7 @@ public class DodgeballRound : LocalMinigameRound
                     {
                         ball.CanSwap = false;
                         swapHits.Add(character);
-                        ball.Body.GetComponentInChildren<Renderer>().sharedMaterial =
-                            ballPrefab.GetComponentInChildren<Renderer>().sharedMaterial;
+                        ball.Visual.Renderer.sharedMaterial = regularBallMaterial;
                     }
                     else
                     {
@@ -176,8 +195,8 @@ public class DodgeballRound : LocalMinigameRound
 
             if (crossedLine || roundEnded)
             {
-                Destroy(ball.Body.gameObject);
                 balls.RemoveAt(index);
+                ReturnBallVisual(ball.Visual);
             }
             else
             {
@@ -220,15 +239,36 @@ public class DodgeballRound : LocalMinigameRound
         int lane = laneOrder[nextLane++];
         float x = arena.min.x + (lane + Random.Range(0.15f, 0.85f)) * arena.size.x / laneOrder.Length;
         Vector3 position = new Vector3(x, arena.max.y + Mathf.Max(1f, ballRadius), launchZ);
-        GameObject visual = CreateBallVisual(position, isSwapBall);
-        balls.Add(new Ball(nextBallId++, visual.transform, isSwapBall));
+        BallVisual visual = RentBallVisual(position, isSwapBall);
+        balls.Add(new Ball(nextBallId++, visual, isSwapBall));
     }
 
-    private GameObject CreateBallVisual(Vector3 position, bool isSwapBall)
+    private BallVisual RentBallVisual(Vector3 position, bool isSwapBall)
     {
-        GameObject visual = Instantiate(isSwapBall ? swapBallPrefab : ballPrefab, position, Quaternion.identity, transform);
-        visual.transform.localScale = Vector3.one * (ballRadius * 2f);
+        Stack<BallVisual> pool = isSwapBall ? swapBallPool : regularBallPool;
+        if (!pool.TryPop(out BallVisual visual))
+        {
+            GameObject prefab = isSwapBall ? swapBallPrefab : ballPrefab;
+            GameObject instance = Instantiate(prefab, position, Quaternion.identity, transform);
+            visual = new BallVisual(instance, isSwapBall);
+            if (regularBallMaterial == null)
+                regularBallMaterial = ballPrefab.GetComponentInChildren<Renderer>(true).sharedMaterial;
+        }
+
+        Transform body = visual.Body;
+        body.SetPositionAndRotation(position, Quaternion.identity);
+        body.localScale = Vector3.one * (ballRadius * 2f);
+        visual.Renderer.sharedMaterial = visual.SpawnMaterial;
+        body.gameObject.SetActive(true);
         return visual;
+    }
+
+    private void ReturnBallVisual(BallVisual visual)
+    {
+        visual.Body.gameObject.SetActive(false);
+        // A used swap ball keeps its prefab identity even after changing material.
+        Stack<BallVisual> pool = visual.FromSwapPrefab ? swapBallPool : regularBallPool;
+        pool.Push(visual);
     }
 
     public BallState[] CaptureBalls()
@@ -249,20 +289,20 @@ public class DodgeballRound : LocalMinigameRound
         foreach (BallState state in states)
         {
             removedReplicas.Remove(state.Id);
-            if (!ballReplicas.TryGetValue(state.Id, out GameObject visual))
+            if (!ballReplicas.TryGetValue(state.Id, out BallVisual visual))
             {
-                visual = CreateBallVisual(state.Position, state.CanSwap);
+                visual = RentBallVisual(state.Position, state.CanSwap);
                 ballReplicas.Add(state.Id, visual);
             }
-            visual.transform.position = state.Position;
-            if (!state.CanSwap)
-                visual.GetComponentInChildren<Renderer>().sharedMaterial =
-                    ballPrefab.GetComponentInChildren<Renderer>().sharedMaterial;
+            visual.Body.position = state.Position;
+            if (visual.FromSwapPrefab && !state.CanSwap && visual.Renderer.sharedMaterial != regularBallMaterial)
+                visual.Renderer.sharedMaterial = regularBallMaterial;
         }
         foreach (int id in removedReplicas)
         {
-            Destroy(ballReplicas[id]);
+            BallVisual visual = ballReplicas[id];
             ballReplicas.Remove(id);
+            ReturnBallVisual(visual);
         }
     }
 
