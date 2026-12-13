@@ -1,136 +1,114 @@
-using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 public class PlayerControlManager : MonoBehaviour
 {
     [Header("Character Prefabs")]
     [SerializeField] private Character player1Prefab;
     [SerializeField] private Character player2Prefab;
+    [SerializeField] private Character player3Prefab;
+    [SerializeField] private Character player4Prefab;
 
     [Header("Spawn Points")]
     [SerializeField] private Transform player1SpawnPoint;
     [SerializeField] private Transform player2SpawnPoint;
 
-    [Header("Random Swap Settings")]
-    [SerializeField] private float minTimeBetweenSwaps = 10f;
-    [SerializeField] private float maxTimeBetweenSwaps = 20f;
-    [SerializeField] private float swapDuration = 5f;
+    private static readonly string[] CharacterNames = { "Blue", "Red", "Gold", "Purple" };
 
-    private PlayerController player1;
-    private PlayerController player2;
+    private readonly List<PlayerController> players = new List<PlayerController>(GameManager.MaxPlayers);
+    private readonly List<Character> characters = new List<Character>(GameManager.MaxPlayers);
+    public IReadOnlyList<Character> Characters => characters;
+    public bool IsSwapped { get; private set; }
 
-    private Character character1;
-    private Character character2;
+    public bool OwnsCharacter(Character character) => characters.Contains(character);
 
-    private bool swapTimerStarted = false;
+    public Character GetTarget(int index) => players[index].ControlledCharacter;
 
-    public void OnPlayerJoined(PlayerInput playerInput)
+    public Vector3 GetSpawnPosition(int index)
     {
-        PlayerController controller =
-            playerInput.GetComponent<PlayerController>();
-
-        if (controller == null)
-        {
-            Debug.LogError(
-                "PlayerInput prefab does not have PlayerController!"
-            );
-
-            return;
-        }
-
-        if (player1 == null)
-        {
-            player1 = controller;
-
-            character1 = Instantiate(
-                player1Prefab,
-                player1SpawnPoint.position,
-                player1SpawnPoint.rotation
-            );
-
-            player1.SetCharacter(character1);
-
-            Debug.Log("Player 1 joined.");
-        }
-        else if (player2 == null)
-        {
-            player2 = controller;
-
-            character2 = Instantiate(
-                player2Prefab,
-                player2SpawnPoint.position,
-                player2SpawnPoint.rotation
-            );
-
-            player2.SetCharacter(character2);
-
-            Debug.Log("Player 2 joined.");
-
-            //start the random swapping once both players exist
-            if (!swapTimerStarted)
-            {
-                swapTimerStarted = true;
-                StartCoroutine(RandomSwapRoutine());
-            }
-        }
+        Vector3 position = (index % 2 == 0 ? player1SpawnPoint : player2SpawnPoint).position;
+        if (index >= 2)
+            position.z += 8f;
+        return position;
     }
 
-    private IEnumerator RandomSwapRoutine()
+    public Character SpawnCharacter(int index, Bounds bounds)
     {
-        while (true)
+        Character[] prefabs = { player1Prefab, player2Prefab, player3Prefab, player4Prefab };
+        Transform spawn = index % 2 == 0 ? player1SpawnPoint : player2SpawnPoint;
+        Character character = Instantiate(prefabs[index], GetSpawnPosition(index), spawn.rotation, transform);
+        character.name = CharacterNames[index];
+        character.SetArenaBounds(bounds);
+        return character;
+    }
+
+    public bool Initialize(GameManager session, Bounds bounds)
+    {
+        if (session == null || !session.CanStart)
+            return false;
+
+        foreach (var input in session.Players)
         {
-            //pick a random amount of time before the next swap
-            float randomWaitTime = Random.Range(
-                minTimeBetweenSwaps,
-                maxTimeBetweenSwaps
-            );
+            if (input == null || !input.TryGetComponent(out PlayerController controller))
+            {
+                Debug.LogError("Each joined input needs a PlayerController.", this);
+                players.Clear();
+                return false;
+            }
 
-            Debug.Log(
-                "Next swap in " + randomWaitTime + " seconds."
-            );
-
-            //wait before swapping
-            yield return new WaitForSeconds(randomWaitTime);
-
-            //swap players
-            SwapCharacters();
-
-            Debug.Log(
-                "Players will stay swapped for " +
-                swapDuration +
-                " seconds."
-            );
-
-            //stay swapped for Y seconds
-            yield return new WaitForSeconds(swapDuration);
-
-            //swap back
-            SwapCharacters();
-
-            Debug.Log("Players swapped back.");
+            players.Add(controller);
         }
+
+        for (int index = 0; index < players.Count; index++)
+        {
+            Character character = SpawnCharacter(index, bounds);
+            characters.Add(character);
+            players[index].SetCharacter(character);
+        }
+
+        SetMovementEnabled(false);
+        return true;
+    }
+
+    public void SetMovementEnabled(bool enabled)
+    {
+        foreach (PlayerController player in players)
+            player.SetMovementEnabled(enabled);
     }
 
     public void SwapCharacters()
     {
-        if (player1 == null || player2 == null)
+        int count = characters.Count;
+        ExchangeCharacterPositions(characters, IsSwapped);
+
+        IsSwapped = !IsSwapped;
+        for (int index = 0; index < count; index++)
         {
-            Debug.LogWarning(
-                "Both players must join before swapping."
-            );
-
-            return;
+            int target = IsSwapped ? (index + 1) % count : index;
+            players[index].SetCharacter(characters[target]);
+            players[index].ApplyMovement();
         }
+    }
 
-        Character temp = player1.ControlledCharacter;
+    public static void ExchangeCharacterPositions(IReadOnlyList<Character> characters, bool restoring)
+    {
+        // Reverse the same position exchanges when restoring the original assignments.
+        for (int step = 1; step < characters.Count; step++)
+        {
+            int index = restoring ? characters.Count - step : step;
+            characters[0].SwapPositionWith(characters[index]);
+        }
+    }
 
-        player1.SetCharacter(
-            player2.ControlledCharacter
-        );
-
-        player2.SetCharacter(temp);
-
-        Debug.Log("CHARACTERS SWAPPED!");
+    private void OnDestroy()
+    {
+        foreach (PlayerController player in players)
+        {
+            if (player != null && characters.Contains(player.ControlledCharacter))
+            {
+                player.SetMovementEnabled(false);
+                player.SetCharacter(null);
+            }
+        }
     }
 }
